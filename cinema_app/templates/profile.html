@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мои билеты</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>🎬 КИНОТЕАТР</h1>
+            <nav>
+                <a href="/">Афиша</a>
+                <a href="/profile" class="active">🎫 Мои билеты</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <section class="profile-section">
+            <h2>🎫 Мои билеты</h2>
+            <p>Введите email, чтобы увидеть все ваши бронирования</p>
+
+            <div class="email-form">
+                <input type="email" id="emailInput" placeholder="Ваш email" value="student@example.com">
+                <button id="loadBtn">Показать билеты</button>
+            </div>
+
+            <div id="ticketsList" class="tickets-list">
+                <p class="empty-message">Введите email для просмотра билетов</p>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>© 2026 Кинотеатр — Учебный проект</p>
+        <p>Сушкин Кирилл Андреевич, группа УТВТ2403</p>
+    </footer>
+
+    <script>
+        document.getElementById('loadBtn').onclick = loadBookings;
+        document.getElementById('emailInput').onkeypress = function(e) {
+            if (e.key === 'Enter') loadBookings();
+        };
+
+        function loadBookings() {
+            const email = document.getElementById('emailInput').value.trim();
+            if (!email || !email.includes('@')) {
+                alert('Введите корректный email');
+                return;
+            }
+
+            const container = document.getElementById('ticketsList');
+            container.innerHTML = '<p class="loading-message">Загрузка...</p>';
+
+            fetch('/api/bookings/' + encodeURIComponent(email))
+                .then(r => r.json())
+                .then(bookings => {
+                    if (bookings.length === 0) {
+                        container.innerHTML = `
+                            <div class="empty-state">
+                                <p>😕 У вас пока нет билетов</p>
+                                <a href="/" class="book-btn">Купить билет</a>
+                            </div>
+                        `;
+                        return;
+                    }
+
+                    let html = '';
+                    bookings.forEach(b => {
+                        const statusClass = b.status === 'active' ? 'active' : 'cancelled';
+                        const statusText = b.status === 'active' ? '✅ Активен' : '❌ Отменён';
+                        const paymentClass = b.payment_status === 'paid' ? 'paid' : 'pending';
+                        const paymentText = b.payment_status === 'paid' ? 'Оплачено' : 'Ожидает оплаты';
+
+                        html += `
+                            <div class="ticket-card">
+                                <div class="ticket-header">
+                                    <div class="ticket-title">🎬 ${b.title}</div>
+                                    <span class="ticket-status ${statusClass}">${statusText}</span>
+                                </div>
+                                <div class="ticket-details">
+                                    <p>📅 ${b.date} | 🕐 ${b.time} | 🏛️ Зал ${b.hall}</p>
+                                    <p>💺 Ряд ${b.seat_row} | Место ${b.seat_col}</p>
+                                    <p>👤 ${b.user_name}</p>
+                                    <p>💰 ${b.price} ₽ | <span class="payment-status ${paymentClass}">${paymentText}</span></p>
+                                    <p class="booking-code">🎫 Код: ${b.booking_code}</p>
+                                </div>
+                                <div class="ticket-actions">
+                                    ${b.status === 'active' ? `
+                                        <button class="cancel-btn" data-id="${b.id}">Отменить</button>
+                                        ${b.payment_status === 'pending' ? `<button class="pay-btn" data-id="${b.id}">💳 Оплатить</button>` : ''}
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `;
+                    });
+
+                    container.innerHTML = html;
+
+                    document.querySelectorAll('.cancel-btn').forEach(btn => {
+                        btn.onclick = function() {
+                            if (confirm('Отменить бронирование?')) {
+                                const bookingId = this.dataset.id;
+                                const email = document.getElementById('emailInput').value.trim();
+                                fetch('/api/cancel/' + bookingId, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ email: email })
+                                })
+                                .then(r => r.json())
+                                .then(result => {
+                                    if (result.success) {
+                                        alert('✅ Бронь отменена');
+                                        loadBookings();
+                                    } else {
+                                        alert('❌ ' + result.message);
+                                    }
+                                });
+                            }
+                        };
+                    });
+
+                    document.querySelectorAll('.pay-btn').forEach(btn => {
+                        btn.onclick = function() {
+                            const bookingId = this.dataset.id;
+                            window.location.href = '/payment/' + bookingId;
+                        };
+                    });
+                })
+                .catch(() => {
+                    container.innerHTML = '<p class="error-message">❌ Ошибка загрузки</p>';
+                });
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const email = params.get('email');
+        if (email) {
+            document.getElementById('emailInput').value = email;
+            loadBookings();
+        }
+    </script>
+</body>
+</html>

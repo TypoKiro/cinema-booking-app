@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Оплата билета</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>🎬 КИНОТЕАТР</h1>
+            <nav>
+                <a href="/">Афиша</a>
+                <a href="/profile">🎫 Мои билеты</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="payment-container">
+            <h2>💳 Оплата билета</h2>
+
+            <div class="payment-booking-info">
+                <h3>{{ booking.title }}</h3>
+                <p>📅 {{ booking.date }} | 🕐 {{ booking.time }}</p>
+                <p>🏛️ Зал {{ booking.hall }} | 💺 Ряд {{ booking.seat_row }} | Место {{ booking.seat_col }}</p>
+                <p>👤 {{ booking.user_name }}</p>
+                <p class="payment-price">💰 Сумма: {{ booking.price }} ₽</p>
+            </div>
+
+            <div class="payment-card-form">
+                <h3>💳 Данные карты</h3>
+                <div class="form-group">
+                    <label>Номер карты</label>
+                    <input type="text" id="cardNumber" placeholder="0000 0000 0000 0000" maxlength="19">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Срок действия</label>
+                        <input type="text" id="cardExpiry" placeholder="ММ/ГГ" maxlength="5">
+                    </div>
+                    <div class="form-group">
+                        <label>CVV</label>
+                        <input type="password" id="cardCvv" placeholder="***" maxlength="3">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Владелец карты</label>
+                    <input type="text" id="cardHolder" placeholder="IVAN IVANOV">
+                </div>
+                <button id="payBtn" class="pay-btn">Оплатить {{ booking.price }} ₽</button>
+                <p class="secure-text">🔒 Безопасное соединение</p>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>© 2026 Кинотеатр — Учебный проект</p>
+        <p>Сушкин Кирилл Андреевич, группа УТВТ2403</p>
+    </footer>
+
+    <script>
+        document.getElementById('cardNumber').addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            value = value.replace(/(\d{4})/g, '$1 ').trim();
+            e.target.value = value;
+        });
+
+        document.getElementById('cardExpiry').addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            if (value.length >= 2) {
+                value = value.slice(0, 2) + '/' + value.slice(2);
+            }
+            e.target.value = value;
+        });
+
+        document.getElementById('cardCvv').addEventListener('input', function(e) {
+            e.target.value = e.target.value.replace(/\D/g, '').slice(0, 3);
+        });
+
+        document.getElementById('payBtn').addEventListener('click', function() {
+            const cardNumber = document.getElementById('cardNumber').value.replace(/\s/g, '');
+            const expiry = document.getElementById('cardExpiry').value;
+            const cvv = document.getElementById('cardCvv').value;
+
+            if (cardNumber.length !== 16) {
+                alert('Введите корректный номер карты (16 цифр)');
+                return;
+            }
+            if (expiry.length !== 5) {
+                alert('Введите корректный срок действия (ММ/ГГ)');
+                return;
+            }
+            if (cvv.length !== 3) {
+                alert('Введите CVV код (3 цифры)');
+                return;
+            }
+
+            this.textContent = '⏳ Обработка...';
+            this.disabled = true;
+
+            fetch('/api/payment/{{ booking.id }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ card_number: cardNumber })
+            })
+            .then(r => r.json())
+            .then(result => {
+                if (result.success) {
+                    alert('✅ ' + result.message + '\nБилет оплачен!');
+                    window.location.href = '/profile?email=' + encodeURIComponent('{{ booking.user_email }}');
+                } else {
+                    alert('❌ ' + result.message);
+                    this.textContent = 'Оплатить {{ booking.price }} ₽';
+                    this.disabled = false;
+                }
+            })
+            .catch(() => {
+                alert('❌ Ошибка при оплате');
+                this.textContent = 'Оплатить {{ booking.price }} ₽';
+                this.disabled = false;
+            });
+        });
+    </script>
+</body>
+</html>

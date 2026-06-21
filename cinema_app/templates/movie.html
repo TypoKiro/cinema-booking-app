@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ movie.title }}</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>🎬 КИНОТЕАТР</h1>
+            <nav>
+                <a href="/">Афиша</a>
+                <a href="/profile">🎫 Мои билеты</a>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="movie-booking">
+            <div class="movie-info">
+                <img src="{{ movie.poster }}" alt="{{ movie.title }}"
+                     onerror="this.src='https://placehold.co/300x450/1a1a2e/6c63ff?text={{ movie.title }}'">
+                <div>
+                    <h2>{{ movie.title }}</h2>
+                    <p class="genre">{{ movie.genre }}</p>
+                    <p class="rating">⭐ {{ movie.rating }}</p>
+                    <p class="description">{{ movie.description }}</p>
+                    <p class="duration">⏱️ {{ movie.duration }}</p>
+                </div>
+            </div>
+
+            <div class="booking-section">
+                <h3>Выберите сеанс</h3>
+                <select id="showtimeSelect">
+                    <option value="">Загрузка...</option>
+                </select>
+
+                <div id="hallContainer" style="display:none;">
+                    <div class="screen">ЭКРАН</div>
+                    <div class="seat-grid" id="seatGrid"></div>
+                    
+                    <div class="legend">
+                        <span><span class="seat free"></span> Свободно</span>
+                        <span><span class="seat booked"></span> Занято</span>
+                        <span><span class="seat selected"></span> Выбрано</span>
+                    </div>
+                    
+                    <div class="booking-controls">
+                        <div class="inputs">
+                            <input type="text" id="userName" placeholder="Ваше имя" value="Студент">
+                            <input type="email" id="userEmail" placeholder="Ваш email" value="student@example.com">
+                        </div>
+                        <div class="summary">
+                            <span id="selectedCount">Выбрано: 0</span>
+                            <span id="totalPrice">Сумма: 0 ₽</span>
+                        </div>
+                        <button id="bookBtn" disabled>Забронировать</button>
+                    </div>
+                </div>
+
+                <div id="loading" class="loading">Загрузка зала...</div>
+            </div>
+        </div>
+
+        <div class="qr-modal" id="qrModal">
+            <div class="qr-content">
+                <span class="qr-close" onclick="closeQR()">&times;</span>
+                <h2>🎫 Ваш билет</h2>
+                <img id="qrImage" src="" alt="QR-код билета">
+                <div class="qr-code-text" id="qrCodeText">CODE</div>
+                <p id="qrInfo">Информация о билете</p>
+                <button onclick="closeQR()" class="qr-btn">Закрыть</button>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>© 2026 Кинотеатр — Учебный проект</p>
+        <p>Сушкин Кирилл Андреевич, группа УТВТ2403</p>
+    </footer>
+
+    <script>
+        const movieId = {{ movie.id }};
+        let currentShowtimeId = null;
+        let selectedSeats = [];
+        let seatPrice = 0;
+
+        const select = document.getElementById('showtimeSelect');
+        const hall = document.getElementById('hallContainer');
+        const loading = document.getElementById('loading');
+        const seatsDiv = document.getElementById('seatGrid');
+        const bookBtn = document.getElementById('bookBtn');
+        const userName = document.getElementById('userName');
+        const userEmail = document.getElementById('userEmail');
+        const countSpan = document.getElementById('selectedCount');
+        const priceSpan = document.getElementById('totalPrice');
+
+        fetch('/api/showtimes/' + movieId)
+            .then(r => r.json())
+            .then(data => {
+                select.innerHTML = '<option value="">Выберите сеанс</option>';
+                data.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.id;
+                    opt.textContent = s.date + ' ' + s.time + ' (Зал ' + s.hall + ') — ' + s.price + ' ₽';
+                    select.appendChild(opt);
+                });
+                select.onchange = function() {
+                    if (this.value) loadHall(this.value);
+                };
+            });
+
+        function loadHall(id) {
+            currentShowtimeId = parseInt(id);
+            selectedSeats = [];
+            bookBtn.disabled = true;
+            countSpan.textContent = 'Выбрано: 0';
+            priceSpan.textContent = 'Сумма: 0 ₽';
+            hall.style.display = 'none';
+            loading.style.display = 'block';
+
+            fetch('/api/seats/' + id)
+                .then(r => r.json())
+                .then(data => {
+                    seatPrice = data.price;
+                    renderSeats(data.seats);
+                    hall.style.display = 'block';
+                    loading.style.display = 'none';
+                });
+        }
+
+        function renderSeats(seats) {
+            seatsDiv.innerHTML = '';
+            seats.forEach(row => {
+                row.forEach(seat => {
+                    const div = document.createElement('div');
+                    div.className = 'seat ' + (seat.booked ? 'booked' : 'free');
+                    div.dataset.row = seat.row;
+                    div.dataset.col = seat.col;
+                    if (!seat.booked) {
+                        div.onclick = () => toggleSeat(seat.row, seat.col);
+                    }
+                    seatsDiv.appendChild(div);
+                });
+            });
+        }
+
+        function toggleSeat(row, col) {
+            const idx = selectedSeats.findIndex(s => s.row === row && s.col === col);
+            if (idx >= 0) {
+                selectedSeats.splice(idx, 1);
+                updateSeat(row, col, 'free');
+            } else {
+                selectedSeats.push({ row, col });
+                updateSeat(row, col, 'selected');
+            }
+            const total = selectedSeats.length * seatPrice;
+            countSpan.textContent = 'Выбрано: ' + selectedSeats.length;
+            priceSpan.textContent = 'Сумма: ' + total + ' ₽';
+            bookBtn.disabled = selectedSeats.length === 0;
+        }
+
+        function updateSeat(row, col, status) {
+            const all = seatsDiv.querySelectorAll('.seat');
+            for (let el of all) {
+                if (parseInt(el.dataset.row) === row && parseInt(el.dataset.col) === col) {
+                    el.className = 'seat ' + status;
+                    break;
+                }
+            }
+        }
+
+        function showQR(bookingCode, qrBase64, movieTitle, date, time, hall, seats) {
+            document.getElementById('qrImage').src = 'data:image/png;base64,' + qrBase64;
+            document.getElementById('qrCodeText').textContent = 'Код: ' + bookingCode;
+            document.getElementById('qrInfo').textContent = movieTitle + ' | ' + date + ' ' + time + ' | Зал ' + hall + ' | ' + seats.length + ' мест';
+            document.getElementById('qrModal').style.display = 'flex';
+        }
+
+        function closeQR() {
+            document.getElementById('qrModal').style.display = 'none';
+            loadHall(currentShowtimeId);
+        }
+
+        bookBtn.onclick = function() {
+            if (selectedSeats.length === 0) return;
+            const name = userName.value.trim() || 'Студент';
+            const email = userEmail.value.trim();
+            if (!email || !email.includes('@')) { alert('Введите корректный email'); return; }
+
+            this.textContent = 'Бронируем...';
+            this.disabled = true;
+
+            fetch('/api/book', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    showtime_id: currentShowtimeId,
+                    seats: selectedSeats,
+                    user_name: name,
+                    user_email: email
+                })
+            })
+            .then(r => r.json())
+            
+            .then(result => {
+                if (result.success) {
+                    showQR(
+                        result.booking_code,
+                        result.qr_code,
+                        '{{ movie.title }}',
+                        result.date || '2026-06-21',
+                        result.time || '12:00',
+                        result.hall || '1',
+                        selectedSeats
+                    );
+                } else {
+                    alert('❌ ' + result.message);
+                    loadHall(currentShowtimeId);
+                }
+                this.textContent = 'Забронировать';
+                this.disabled = false;
+            });
+        };
+    </script>
+</body>
+</html>
